@@ -37,21 +37,27 @@ VERWALTUNG_URL = os.environ.get(
 VORSILBE = "wegwerf_"
 
 
-def _anlegen(praefix: str) -> tuple[str, str]:
+def _anlegen(praefix: str, kodierung: str = "") -> tuple[str, str]:
     name = f"{VORSILBE}{praefix}_{secrets.token_hex(5)}"
+    anweisung = sql.SQL("CREATE DATABASE {}").format(sql.Identifier(name))
+    if kodierung:
+        # Eine andere Kodierung als die der Vorlage geht nur über template0.
+        anweisung += sql.SQL(" ENCODING {} LC_COLLATE 'C' LC_CTYPE 'C' TEMPLATE template0"
+                             ).format(sql.Literal(kodierung))
     with psycopg.connect(VERWALTUNG_URL, autocommit=True, connect_timeout=10) as con:
-        con.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(name)))
+        con.execute(anweisung)
     return name, conninfo.make_conninfo(VERWALTUNG_URL, dbname=name)
 
 
-def wegwerf(praefix: str = "test") -> str:
+def wegwerf(praefix: str = "test", kodierung: str = "") -> str:
     """Legt eine leere Datenbank an und gibt ihre Verbindungsangabe zurück.
 
     Weggeräumt wird sie beim Ende des Prozesses – auch, wenn der Test
     scheitert. Bricht er hart ab, bleibt sie liegen; `aufraeumen()` entfernt
-    solche Reste.
+    solche Reste. `kodierung` ist nur für den Test, dass eine falsche
+    abgewiesen wird.
     """
-    name, url = _anlegen(praefix)
+    name, url = _anlegen(praefix, kodierung)
     atexit.register(_entfernen, name)
     return url
 

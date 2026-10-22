@@ -73,6 +73,15 @@ pruefe(con.execute("SELECT COUNT(*) FROM ding").fetchone()[0] == 0,
        "was in eins steht, sieht zwei nicht")
 con.close()
 
+print("Nur UTF8")
+falsch = testdb.wegwerf("test_kern_ascii", kodierung="SQL_ASCII")
+try:
+    db.migrieren(falsch, "eins", ordner)
+    pruefe(False, "eine Datenbank in SQL_ASCII wird abgewiesen")
+except RuntimeError as ausnahme:
+    pruefe("SQL_ASCII" in str(ausnahme) and "--encoding=UTF8" in str(ausnahme),
+           "eine Datenbank in SQL_ASCII wird abgewiesen – mit dem Weg hinaus")
+
 print("Verbindung wie sqlite3")
 bereich = db.Datenbank(lambda: url, "eins", ordner)
 con = bereich.verbinden()

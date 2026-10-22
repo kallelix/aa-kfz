@@ -174,6 +174,20 @@ def migrieren(url: str, schema: str, ordner: Path) -> list[str]:
     ident = _sql.Identifier(schema)
     eingespielt = []
     with psycopg.connect(url, connect_timeout=10) as con:
+        # Umlaute stehen in den Daten und schon in den Migrationen. Eine
+        # Datenbank in SQL_ASCII – die legt createdb an, wenn der Container
+        # ohne Locale aufgesetzt wurde – scheiterte sonst am ersten „ö“ mit
+        # einem UnicodeEncodeError, aus dem niemand die Ursache liest.
+        kodierung = con.execute("SHOW server_encoding").fetchone()[0]
+        if isinstance(kodierung, bytes):
+            # Unter SQL_ASCII kommt Text als Bytes zurück.
+            kodierung = kodierung.decode("ascii", "replace")
+        if kodierung.upper().replace("-", "") != "UTF8":
+            raise RuntimeError(
+                f"Die Datenbank ist in {kodierung} angelegt, gebraucht wird UTF8. "
+                "Neu anlegen mit: createdb --owner=abfahrt --encoding=UTF8 "
+                "--locale=C.UTF-8 --template=template0 abfahrt "
+                "(deploy/README.md, Abschnitt Datenbank)")
         # Starten zwei Prozesse gleichzeitig, wartet der zweite hier, bis der
         # erste fertig ist, und findet dann alles erledigt vor.
         con.execute("SELECT pg_advisory_xact_lock(hashtext(%s))",

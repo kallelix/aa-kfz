@@ -115,11 +115,18 @@ heißen wie der Systembenutzer:
 
 ```bash
 runuser -u postgres -- createuser abfahrt
-runuser -u postgres -- createdb --owner=abfahrt abfahrt
+runuser -u postgres -- createdb --owner=abfahrt --encoding=UTF8 \
+    --locale=C.UTF-8 --template=template0 abfahrt
 
-# Probe: als abfahrt, ohne Passwort
-runuser -u abfahrt -- psql -d abfahrt -c 'SELECT current_user'
+# Probe: als abfahrt, ohne Passwort - und in UTF8
+runuser -u abfahrt -- psql -d abfahrt -c 'SELECT current_user' -c 'SHOW server_encoding'
 ```
+
+**UTF8 ausdrücklich.** Ein frischer Container hat oft keine Locale gesetzt;
+dann legt PostgreSQL seinen Cluster in `SQL_ASCII` an, und ein schlichtes
+`createdb` übernimmt das. Umlaute gingen damit nicht – der Dienst bricht beim
+Start mit einer Meldung ab, die genau diesen Aufruf nennt. `template0` ist
+nötig, weil die Kodierung von der der Vorlage abweicht.
 
 **Kein Passwort.** Der Dienst verbindet sich über den Unix-Socket, und
 PostgreSQL prüft dort nur, ob der Systembenutzer so heißt wie die Rolle
@@ -510,7 +517,8 @@ systemctl stop abfahrt
 # 2. PostgreSQL einrichten, wie in Abschnitt 1 unter "Datenbank"
 apt install -y postgresql
 runuser -u postgres -- createuser abfahrt
-runuser -u postgres -- createdb --owner=abfahrt abfahrt
+runuser -u postgres -- createdb --owner=abfahrt --encoding=UTF8 \
+    --locale=C.UTF-8 --template=template0 abfahrt
 
 # 3. Neuer Stand
 cd /opt/abfahrt
@@ -566,6 +574,7 @@ oder vorher sichern. Die Konfiguration ist davon nicht betroffen – die liegt i
 | Einladung kommt nicht an | `SMTP_…` und `MAIL_FROM` in `kennzeichen.env` prüfen; die Einladungen gehen über dieses Postfach. Bis dahin zeigt die Kontenseite den Link zum Weitergeben. |
 | Im Protokoll fehlt ein `starte Bereich …` | Die `.env` dieses Bereichs ist nicht lesbar. |
 | Dienst startet nicht, im Journal `connection failed` mit `/var/run/postgresql` | PostgreSQL läuft nicht: `systemctl status postgresql`. |
+| Im Journal `Die Datenbank ist in SQL_ASCII angelegt` (ältere Stände: `'ascii' codec can't encode character`) | Die Datenbank ist nicht in UTF8. Ist sie noch leer: `systemctl stop abfahrt`, `runuser -u postgres -- dropdb abfahrt` und neu anlegen wie in Abschnitt 1, *Datenbank*. Mit Daten: erst sichern, in der neuen Datenbank zurückspielen. |
 | Im Journal `role "abfahrt" does not exist` oder `Peer authentication failed` | Rolle oder Datenbank fehlen (Abschnitt 1, *Datenbank*), oder `DATABASE_URL` nennt einen anderen Benutzer als den, unter dem der Dienst läuft. |
 
 ---
